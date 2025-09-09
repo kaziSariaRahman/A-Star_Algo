@@ -1,0 +1,95 @@
+
+import math, heapq, time
+
+# 8 directions (orthogonal + diagonal)
+ORTHO = [(1,0),(-1,0),(0,1),(0,-1)]
+DIAG  = [(1,1),(1,-1),(-1,1),(-1,-1)]
+DIRS  = ORTHO + DIAG
+
+def in_bounds(p,m,n):
+    x,y=p; return 0<=x<m and 0<=y<n
+
+def move_cost(dest, terrain, diagonal):
+    base=terrain.get(dest,1.0)
+    return base*(1.4 if diagonal else 1.0)
+
+def reconstruct(came_from,cur):
+    path=[cur]
+    while cur in came_from:
+        cur=came_from[cur]
+        path.append(cur)
+    return path[::-1]
+
+def h_manhattan(a,b): return abs(a[0]-b[0])+abs(a[1]-b[1])
+def h_diagonal(a,b):  return max(abs(a[0]-b[0]),abs(a[1]-b[1]))
+def h_euclidean(a,b): return math.hypot(a[0]-b[0],a[1]-b[1])
+
+def astar(m,n,obstacles,terrain,start,goal,heuristic):
+    if heuristic=="Manhattan": h=h_manhattan
+    elif heuristic=="Diagonal": h=h_diagonal
+    else: h=h_euclidean
+
+    open_heap=[]; tie=0
+    g={start:0.0}
+    heapq.heappush(open_heap,(h(start,goal),tie,start))
+    open_set={start}; came_from={}; explored=[]
+    t0=time.perf_counter()
+
+    while open_heap:
+        _,_,cur=heapq.heappop(open_heap)
+        if cur not in open_set: continue
+        open_set.remove(cur); explored.append(cur)
+
+        if cur==goal:
+            path=reconstruct(came_from,cur)
+            return dict(path=path,
+                        path_cost=g[cur],
+                        total_explored=len(explored),
+                        explored=explored,
+                        runtime=time.perf_counter()-t0)
+
+        cx,cy=cur
+        for dx,dy in DIRS:
+            nx,ny=cx+dx,cy+dy; nb=(nx,ny)
+            if not in_bounds(nb,m,n) or nb in obstacles: continue
+            step=move_cost(nb,terrain,(dx!=0 and dy!=0))
+            ng=g[cur]+step
+            if ng<g.get(nb,float("inf")):
+                came_from[nb]=cur; g[nb]=ng
+                tie+=1
+                heapq.heappush(open_heap,(ng+h(nb,goal),tie,nb))
+                open_set.add(nb)
+    return dict(path=None,path_cost=float("inf"),
+                total_explored=len(explored),
+                explored=explored,
+                runtime=time.perf_counter()-t0)
+
+def main():
+    # --- interactive input ---
+    m,n=map(int,input("Enter grid size (m n): ").split())
+    k=int(input("Number of obstacles: "))
+    obstacles=set()
+    for _ in range(k):
+        x,y=map(int,input("Obstacle x y: ").split()); obstacles.add((x,y))
+    c=int(input("Number of terrain cost cells: "))
+    terrain={}
+    for _ in range(c):
+        x,y,cost=input("x y cost: ").split()
+        terrain[(int(x),int(y))]=float(cost)
+    sx,sy=map(int,input("Start x y: ").split())
+    gx,gy=map(int,input("Goal x y: ").split())
+    start,goal=(sx,sy),(gx,gy)
+
+    # --- run all heuristics ---
+    for hname in ["Manhattan","Diagonal","Euclidean"]:
+        print("\n---",hname,"Heuristic ---")
+        res=astar(m,n,obstacles,terrain,start,goal,hname)
+        print("Path:",res["path"])
+        print("Path Length:", (len(res["path"])-1) if res["path"] else 0)
+        print("Path Cost:", round(res["path_cost"],6))
+        print("Explored Nodes:",res["explored"])
+        print("Total Explored:",res["total_explored"])
+        print("Runtime:",round(res["runtime"],6),"seconds")
+
+if __name__=="__main__":
+    main()
